@@ -1,6 +1,7 @@
 import json
 import os
 from functools import lru_cache
+from uuid import uuid4
 
 NOTES_ROUTES = {
     ("GET", "/notes"),
@@ -66,5 +67,8 @@ def lambda_handler(event, context):
     if route == ("GET", "/notes"):
         params = event.get("queryStringParameters") or {}
         return response(200, list_notes(user_id, params.get("after")))
+
+    if route == ("POST", "/notes"):
+        return create_note(user_id, event.get("body"))
 
     return response(501, {"message": "Notes operation not implemented yet"})
