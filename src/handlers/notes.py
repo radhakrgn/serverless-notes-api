@@ -1,4 +1,6 @@
 import json
+import os
+from functools import lru_cache
 
 NOTES_ROUTES = {
     ("GET", "/notes"),
@@ -8,13 +10,44 @@ NOTES_ROUTES = {
     ("DELETE", "/notes/{id}"),
 }
 
+PAGE_SIZE = 25
 
-def response(status_code, message):
+
+def response(status_code, payload):
     return {
         "statusCode": status_code,
         "headers": {"Content-Type": "application/json"},
-        "body": json.dumps({"message": message}),
+        "body": json.dumps(payload),
     }
+
+
+@lru_cache(maxsize=1)
+def get_table():
+    import boto3
+
+    return boto3.resource("dynamodb").Table(os.environ["NOTES_TABLE_NAME"])
+
+
+def list_notes(user_id, after=None):
+    query = {
+        "KeyConditionExpression": "#owner = :owner",
+        "ExpressionAttributeNames": {"#owner": "user_id"},
+        "ExpressionAttributeValues": {":owner": user_id},
+        "Limit": PAGE_SIZE,
+    }
+
+    if after:
+        query["ExclusiveStartKey"] = {"user_id": user_id, "note_id": after}
+
+    result = get_table().query(**query)
+
+    notes = [
+        {"id": item["note_id"], "title": item["title"], "content": item["content"]}
+        for item in result.get("Items", [])
+    ]
+
+    last_key = result.get("LastEvaluatedKey")
+    return {"notes": notes, "next_after": last_key["note_id"] if last_key else None}
 
 
 def lambda_handler(event, context):
@@ -24,10 +57,14 @@ def lambda_handler(event, context):
     user_id = claims.get("sub")
 
     if not user_id:
-        return response(401, "Unauthorized")
+        return response(401, {"message": "Unauthorized"})
 
     route = (event.get("httpMethod"), event.get("resource"))
     if route not in NOTES_ROUTES:
-        return response(404, "Route not found")
+        return response(404, {"message": "Route not found"})
 
-    return response(501, "Notes operation not implemented yet")
+    if route == ("GET", "/notes"):
+        params = event.get("queryStringParameters") or {}
+        return response(200, list_notes(user_id, params.get("after")))
+
+    return response(501, {"message": "Notes operation not implemented yet"})
