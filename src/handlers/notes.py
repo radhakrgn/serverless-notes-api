@@ -29,6 +29,14 @@ def get_table():
     return boto3.resource("dynamodb").Table(os.environ["NOTES_TABLE_NAME"])
 
 
+def public_note(item):
+    return {
+        "id": item["note_id"],
+        "title": item["title"],
+        "content": item["content"],
+    }
+
+
 def list_notes(user_id, after=None):
     query = {
         "KeyConditionExpression": "#owner = :owner",
@@ -41,14 +49,58 @@ def list_notes(user_id, after=None):
         query["ExclusiveStartKey"] = {"user_id": user_id, "note_id": after}
 
     result = get_table().query(**query)
-
-    notes = [
-        {"id": item["note_id"], "title": item["title"], "content": item["content"]}
-        for item in result.get("Items", [])
-    ]
-
     last_key = result.get("LastEvaluatedKey")
-    return {"notes": notes, "next_after": last_key["note_id"] if last_key else None}
+
+    return {
+        "notes": [public_note(item) for item in result.get("Items", [])],
+        "next_after": last_key["note_id"] if last_key else None,
+    }
+
+
+def create_note(user_id, raw_body):
+    try:
+        payload = json.loads(raw_body or "")
+    except (TypeError, ValueError):
+        return response(400, {"message": "Body must be a JSON object"})
+
+    if not isinstance(payload, dict):
+        return response(400, {"message": "Body must be a JSON object"})
+
+    title = payload.get("title")
+    content = payload.get("content")
+
+    if not isinstance(title, str) or not 1 <= len(title.strip()) <= 120:
+        return response(400, {"message": "Title must be 1 to 120 characters"})
+
+    if not isinstance(content, str) or not content.strip() or len(content) > 10000:
+        return response(
+            400, {"message": "Content must be 1 to 10000 characters and not blank"}
+        )
+
+    item = {
+        "user_id": user_id,
+        "note_id": str(uuid4()),
+        "title": title.strip(),
+        "content": content,
+    }
+    get_table().put_item(
+        Item=item,
+        ConditionExpression="attribute_not_exists(user_id)",
+    )
+
+    return response(201, public_note(item))
+
+
+def get_note(user_id, note_id):
+    result = get_table().get_item(
+        Key={"user_id": user_id, "note_id": note_id}
+    )
+    item = result.get("Item")
+
+    if item is None:
+        return response(404, {"message": "Note not found"})
+
+    return response(200, public_note(item))
 
 
 def lambda_handler(event, context):
@@ -70,5 +122,11 @@ def lambda_handler(event, context):
 
     if route == ("POST", "/notes"):
         return create_note(user_id, event.get("body"))
+
+    if route == ("GET", "/notes/{id}"):
+        note_id = (event.get("pathParameters") or {}).get("id")
+        if not note_id:
+            return response(400, {"message": "Note ID is required"})
+        return get_note(user_id, note_id)
 
     return response(501, {"message": "Notes operation not implemented yet"})
