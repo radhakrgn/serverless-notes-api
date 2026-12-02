@@ -132,6 +132,19 @@ def update_note(user_id, note_id, raw_body):
     return response(200, public_note(result["Attributes"]))
 
 
+def delete_note(user_id, note_id):
+    table = get_table()
+    try:
+        table.delete_item(
+            Key={"user_id": user_id, "note_id": note_id},
+            ConditionExpression="attribute_exists(user_id)",
+        )
+    except table.meta.client.exceptions.ConditionalCheckFailedException:
+        return response(404, {"message": "Note not found"})
+
+    return {"statusCode": 204, "body": ""}
+
+
 def lambda_handler(event, context):
     request_context = event.get("requestContext") or {}
     authorizer = request_context.get("authorizer") or {}
@@ -164,4 +177,10 @@ def lambda_handler(event, context):
             return response(400, {"message": "Note ID is required"})
         return update_note(user_id, note_id, event.get("body"))
 
-    return response(501, {"message": "Notes operation not implemented yet"})
+    if route == ("DELETE", "/notes/{id}"):
+        note_id = (event.get("pathParameters") or {}).get("id")
+        if not note_id:
+            return response(400, {"message": "Note ID is required"})
+        return delete_note(user_id, note_id)
+
+    return response(404, {"message": "Route not found"})
