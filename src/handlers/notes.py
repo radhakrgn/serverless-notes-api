@@ -57,25 +57,32 @@ def list_notes(user_id, after=None):
     }
 
 
-def create_note(user_id, raw_body):
+def parse_note_body(raw_body):
     try:
         payload = json.loads(raw_body or "")
     except (TypeError, ValueError):
-        return response(400, {"message": "Body must be a JSON object"})
+        raise ValueError("Body must be a JSON object") from None
 
     if not isinstance(payload, dict):
-        return response(400, {"message": "Body must be a JSON object"})
+        raise ValueError("Body must be a JSON object")
 
     title = payload.get("title")
     content = payload.get("content")
 
     if not isinstance(title, str) or not 1 <= len(title.strip()) <= 120:
-        return response(400, {"message": "Title must be 1 to 120 characters"})
+        raise ValueError("Title must be 1 to 120 characters")
 
     if not isinstance(content, str) or not content.strip() or len(content) > 10000:
-        return response(
-            400, {"message": "Content must be 1 to 10000 characters and not blank"}
-        )
+        raise ValueError("Content must be 1 to 10000 characters and not blank")
+
+    return title.strip(), content
+
+
+def create_note(user_id, raw_body):
+    try:
+        title, content = parse_note_body(raw_body)
+    except ValueError as error:
+        return response(400, {"message": str(error)})
 
     item = {
         "user_id": user_id,
@@ -103,6 +110,28 @@ def get_note(user_id, note_id):
     return response(200, public_note(item))
 
 
+def update_note(user_id, note_id, raw_body):
+    try:
+        title, content = parse_note_body(raw_body)
+    except ValueError as error:
+        return response(400, {"message": str(error)})
+
+    table = get_table()
+    try:
+        result = table.update_item(
+            Key={"user_id": user_id, "note_id": note_id},
+            UpdateExpression="SET #title = :title, #content = :content",
+            ExpressionAttributeNames={"#title": "title", "#content": "content"},
+            ExpressionAttributeValues={":title": title, ":content": content},
+            ConditionExpression="attribute_exists(user_id)",
+            ReturnValues="ALL_NEW",
+        )
+    except table.meta.client.exceptions.ConditionalCheckFailedException:
+        return response(404, {"message": "Note not found"})
+
+    return response(200, public_note(result["Attributes"]))
+
+
 def lambda_handler(event, context):
     request_context = event.get("requestContext") or {}
     authorizer = request_context.get("authorizer") or {}
@@ -128,5 +157,11 @@ def lambda_handler(event, context):
         if not note_id:
             return response(400, {"message": "Note ID is required"})
         return get_note(user_id, note_id)
+
+    if route == ("PUT", "/notes/{id}"):
+        note_id = (event.get("pathParameters") or {}).get("id")
+        if not note_id:
+            return response(400, {"message": "Note ID is required"})
+        return update_note(user_id, note_id, event.get("body"))
 
     return response(501, {"message": "Notes operation not implemented yet"})
