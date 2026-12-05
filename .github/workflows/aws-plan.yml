@@ -1,0 +1,55 @@
+name: AWS Terraform plan
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_wrapper: false
+
+      - name: Assume AWS plan role
+        uses: aws-actions/configure-aws-credentials@v6.3.2
+        with:
+          aws-region: ca-central-1
+          role-to-assume: ${{ secrets.AWS_PLAN_ROLE_ARN }}
+          role-session-name: p1-plan-${{ github.run_id }}
+          role-duration-seconds: 900
+          mask-aws-account-id: true
+
+      - name: Initialize the remote backend
+        env:
+          TF_STATE_BUCKET: ${{ secrets.TF_STATE_BUCKET }}
+        run: |
+          test -n "$TF_STATE_BUCKET"
+          terraform -chdir=infra init -input=false -lockfile=readonly \
+            -backend-config="bucket=$TF_STATE_BUCKET"
+
+      - name: Preview changes
+        shell: bash
+        run: |
+          log="$(mktemp)"
+          trap 'rm -f "$log"' EXIT
+          if terraform -chdir=infra plan -input=false -no-color >"$log" 2>&1; then
+            grep -E '^No changes\.|^Plan:' "$log"
+          else
+            grep -E '^Error:' "$log" || true
+            exit 1
+          fi
