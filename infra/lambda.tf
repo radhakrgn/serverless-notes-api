@@ -3,10 +3,11 @@ locals {
 }
 
 data "archive_file" "notes" {
-  type             = "zip"
-  source_file      = "${path.module}/../src/handlers/notes.py"
-  output_path      = "${path.module}/notes-lambda.zip"
-  output_file_mode = "0644"
+  type                    = "zip"
+  source_content          = replace(file("${path.module}/../src/handlers/notes.py"), "\r\n", "\n")
+  source_content_filename = "notes.py"
+  output_path             = "${path.module}/notes-lambda.zip"
+  output_file_mode        = "0644"
 }
 
 resource "aws_cloudwatch_log_group" "notes" {

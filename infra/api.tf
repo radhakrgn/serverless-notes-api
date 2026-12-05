@@ -87,13 +87,16 @@ resource "aws_lambda_permission" "notes_api" {
 resource "aws_api_gateway_deployment" "notes" {
   rest_api_id = aws_api_gateway_rest_api.notes.id
 
+  # Hash the API configuration, not provider-computed resource metadata.
   triggers = {
-    redeployment = sha1(jsonencode({
-      methods      = aws_api_gateway_method.notes
-      integrations = aws_api_gateway_integration.notes
-      authorizer   = aws_api_gateway_authorizer.notes
-    }))
+    redeployment = sha256(replace(file("${path.module}/api.tf"), "\r\n", "\n"))
   }
+
+  depends_on = [
+    aws_api_gateway_authorizer.notes,
+    aws_api_gateway_method.notes,
+    aws_api_gateway_integration.notes,
+  ]
 
   lifecycle {
     create_before_destroy = true
