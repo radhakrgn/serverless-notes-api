@@ -1,5 +1,5 @@
 locals {
-  notes_stage = "dev"
+  notes_stage = local.environment
   notes_routes = {
     list   = { method = "GET", item = false }
     create = { method = "POST", item = false }
@@ -10,7 +10,7 @@ locals {
 }
 
 resource "aws_cognito_user_pool" "notes" {
-  name = "serverless-notes-api-users"
+  name = "${local.resource_basename}-users"
 
   admin_create_user_config {
     allow_admin_create_user_only = true
@@ -18,7 +18,7 @@ resource "aws_cognito_user_pool" "notes" {
 }
 
 resource "aws_cognito_user_pool_client" "notes" {
-  name                          = "serverless-notes-api-cli"
+  name                          = "${local.resource_basename}-cli"
   user_pool_id                  = aws_cognito_user_pool.notes.id
   generate_secret               = false
   explicit_auth_flows           = ["ALLOW_ADMIN_USER_PASSWORD_AUTH"]
@@ -26,7 +26,7 @@ resource "aws_cognito_user_pool_client" "notes" {
 }
 
 resource "aws_api_gateway_rest_api" "notes" {
-  name = "serverless-notes-api"
+  name = local.resource_basename
 
   endpoint_configuration {
     types = ["REGIONAL"]

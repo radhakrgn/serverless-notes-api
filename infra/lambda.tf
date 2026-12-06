@@ -1,5 +1,5 @@
 locals {
-  notes_function_name = "serverless-notes-api"
+  notes_function_name = local.resource_basename
 }
 
 data "archive_file" "notes" {
@@ -16,7 +16,7 @@ resource "aws_cloudwatch_log_group" "notes" {
 }
 
 resource "aws_iam_role" "notes_lambda" {
-  name = "serverless-notes-api-lambda"
+  name = "${local.resource_basename}-lambda"
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"

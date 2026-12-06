@@ -66,6 +66,14 @@ API Gateway requires a valid Cognito ID token on every notes route. Lambda gets 
 
 
 
+## Multi-environment
+
+The existing development deployment uses the Terraform CLI workspace `default`. The same application configuration can use a separate `prod` workspace with its own S3 state object, resource names, Cognito pool, and API stage. This does not copy users or notes between environments. Both workspaces use the same backend bucket and native S3 locking; this separates state and resources, not AWS accounts or IAM access. The GitHub Actions plan role and workflow target `default` only. Creating and applying a production workspace are separate manual operations.
+
+## Secrets handling
+
+The Lambda environment variable `NOTES_TABLE_NAME` is a resource name, not a credential. Lambda uses its execution role to access DynamoDB, so the application does not need a database password or a stored AWS access key. GitHub Actions uses OIDC for temporary AWS credentials. If a future feature needs a real runtime secret, use AWS Secrets Manager with a narrowly scoped execution role; do not put the secret value in code, Terraform state, or logs.
+
 ## Verification
 
 
@@ -77,4 +85,3 @@ API Gateway requires a valid Cognito ID token on every notes route. Lambda gets 
 - The deployed Lambda passed a smoke test by querying DynamoDB for a synthetic user. See the [Lambda smoke-test runbook](docs/lambda-smoke-test.md).
 
 - The GitHub Actions Terraform plan reported `No changes` after deployment.
-

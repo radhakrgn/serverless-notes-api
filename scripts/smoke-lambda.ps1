@@ -1,3 +1,7 @@
+param(
+    [string]$FunctionName = "serverless-notes-api"
+)
+
 $ErrorActionPreference = "Stop"
 
 $smokeId = "p1-smoke-" + [guid]::NewGuid().ToString("N")
@@ -14,7 +18,7 @@ try {
     } | ConvertTo-Json -Depth 6 -Compress |
         Set-Content -LiteralPath $eventFile -Encoding ascii
 
-    $metadataJson = aws lambda invoke --function-name serverless-notes-api --region ca-central-1 --payload "fileb://$eventFile" --output json --no-cli-pager $resultFile
+    $metadataJson = aws lambda invoke --function-name $FunctionName --region ca-central-1 --payload "fileb://$eventFile" --output json --no-cli-pager $resultFile
     if ($LASTEXITCODE -ne 0) {
         throw "AWS CLI invocation failed. See the CLI error above."
     }
