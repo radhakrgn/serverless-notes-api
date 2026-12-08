@@ -85,3 +85,11 @@ The Lambda environment variable `NOTES_TABLE_NAME` is a resource name, not a cre
 - The deployed Lambda passed a smoke test by querying DynamoDB for a synthetic user. See the [Lambda smoke-test runbook](docs/lambda-smoke-test.md).
 
 - The GitHub Actions Terraform plan reported `No changes` after deployment.
+
+## Known limitations and roadmap
+
+- **Production:** the `prod` workspace is defined and previewed (create-only plan) but has never been applied. No live production environment exists.
+- **Observability:** Lambda logs go to CloudWatch with seven-day retention. API Gateway access logging, throttling and alarms are not configured yet.
+- **Testing:** two unit tests cover identity handling with mocks. Validation, pagination and error paths are verified manually against the dev stack, not by automated tests.
+- **Redeployment trigger:** the API deployment hash covers `api.tf` only. Changes to other files that affect the API require a manual redeploy.
+- **Ordering:** note IDs are UUIDs, so listing is not chronological. A `created_at` sort key or GSI would fix this.
